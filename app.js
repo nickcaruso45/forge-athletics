@@ -902,17 +902,8 @@ const DataManager = ({ onImport, onExport, onImportWearable }) => {
     reader.onload = (event) => {
       try {
         if (type === 'wearable') {
-          // Parse CSV for wearable data
-          const text = event.target.result;
-          const lines = text.split('\n');
-          const headers = lines[0].split(',').map(h => h.trim());
-          const data = lines.slice(1).map(line => {
-            const values = line.split(',');
-            const obj = {};
-            headers.forEach((h, i) => obj[h] = values[i]?.trim());
-            return obj;
-          }).filter(d => Object.keys(d).length > 0);
-          onImportWearable(data);
+          // Pass raw text and filename for Garmin parsing
+          onImportWearable(event.target.result, file.name);
         } else {
           const data = JSON.parse(event.target.result);
           onImport(data);
@@ -921,12 +912,9 @@ const DataManager = ({ onImport, onExport, onImportWearable }) => {
         alert('Error parsing file: ' + err.message);
       }
     };
-    
-    if (type === 'wearable') {
-      reader.readAsText(file);
-    } else {
-      reader.readAsText(file);
-    }
+    reader.readAsText(file);
+    // Reset input so same file can be imported again
+    e.target.value = '';
   };
   
   return (
@@ -1058,14 +1046,33 @@ const Dashboard = ({ workouts, measurements, goals, settings, wearableData }) =>
     })
     .reduce((sum, w) => sum + (w.totalVolume || 0), 0);
   
-  const latestHRV = wearableData
-    .filter(d => d.type === 'hrv')
-    .sort((a, b) => new Date(b.date) - new Date(a.date))[0]?.value;
+  // Get latest sleep data from Garmin
+  const latestSleep = wearableData
+    .filter(d => d.type === 'sleep' && d.sleepScore)
+    .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
   
-  const readiness = calculateReadinessScore(
-    latestHRV ? { rmssd: latestHRV } : null,
-    wearableData.filter(d => d.type === 'sleep').sort((a, b) => new Date(b.date) - new Date(a.date))[0]
-  );
+  // Get latest blood pressure
+  const latestBP = wearableData
+    .filter(d => d.type === 'bloodPressure')
+    .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+  
+  // Get recent activities from Garmin
+  const recentActivities = wearableData
+    .filter(d => d.type === 'activity')
+    .sort((a, b) => new Date(b.date) - new Date(a.date))
+    .slice(0, 5);
+  
+  // Calculate readiness from Garmin data
+  const readiness = useMemo(() => {
+    let score = 50;
+    if (latestSleep) {
+      score = latestSleep.sleepScore || 50;
+      if (latestSleep.bodyBattery) {
+        score = (score + latestSleep.bodyBattery) / 2;
+      }
+    }
+    return Math.min(100, Math.max(0, score));
+  }, [latestSleep]);
   
   return (
     <div className="section active">
@@ -1077,7 +1084,7 @@ const Dashboard = ({ workouts, measurements, goals, settings, wearableData }) =>
       
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-value">{latestWeight || '--'}</div>
+          <div className="stat-value">{latestWeight?.toFixed(1) || '--'}</div>
           <div className="stat-label">Current (lbs)</div>
         </div>
         <div className="stat-card">
@@ -1094,6 +1101,63 @@ const Dashboard = ({ workouts, measurements, goals, settings, wearableData }) =>
         </div>
       </div>
       
+      {latestSleep && (
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">LAST NIGHT'S SLEEP</h3>
+            <span className="tag tag-primary">{latestSleep.quality}</span>
+          </div>
+          <div className="stats-grid">
+            <div className="stat-card">
+              <div className="stat-value">{latestSleep.sleepScore || '--'}</div>
+              <div className="stat-label">Sleep Score</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{latestSleep.bodyBattery || '--'}</div>
+              <div className="stat-label">Body Battery</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{latestSleep.restingHR || '--'}</div>
+              <div className="stat-label">Resting HR</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{latestSleep.hrvStatus || '--'}</div>
+              <div className="stat-label">HRV Status</div>
+            </div>
+          </div>
+          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '12px' }}>
+            Duration: {latestSleep.duration} • Need: {latestSleep.sleepNeed || 'N/A'}
+          </p>
+        </div>
+      )}
+      
+      {latestBP && (
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">BLOOD PRESSURE</h3>
+            <span className="tag" style={{ 
+              background: latestBP.category?.includes('Stage 2') ? 'rgba(255,59,48,0.1)' : 'rgba(255,204,0,0.1)',
+              borderColor: latestBP.category?.includes('Stage 2') ? 'var(--danger)' : 'var(--warning)',
+              color: latestBP.category?.includes('Stage 2') ? 'var(--danger)' : 'var(--warning)'
+            }}>
+              {latestBP.category}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '32px', fontWeight: '600' }}>
+              {latestBP.systolic}/{latestBP.diastolic}
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}>mmHg</span>
+            <span style={{ marginLeft: 'auto', color: 'var(--text-secondary)' }}>
+              {latestBP.heartRate} bpm
+            </span>
+          </div>
+          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
+            {formatDate(latestBP.date)}
+          </p>
+        </div>
+      )}
+      
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">WEEKLY VOLUME</h3>
@@ -1105,6 +1169,25 @@ const Dashboard = ({ workouts, measurements, goals, settings, wearableData }) =>
           <VolumeTracker key={mg} workouts={workouts} muscleGroup={mg} />
         ))}
       </div>
+      
+      {recentActivities.length > 0 && (
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">GARMIN ACTIVITIES</h3>
+          </div>
+          {recentActivities.map(activity => (
+            <div key={activity.id} className="list-item">
+              <div className="list-item-content">
+                <div className="list-item-title">{activity.activityType}</div>
+                <div className="list-item-subtitle">
+                  {formatDate(activity.date)} • {activity.duration} • {activity.calories} cal
+                  {activity.avgHR && ` • ${activity.avgHR} avg HR`}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       
       <div className="card">
         <div className="card-header">
@@ -2437,29 +2520,157 @@ const App = () => {
     }
   }, [showToast]);
   
-  const handleImportWearable = useCallback(async (data) => {
+  const handleImportWearable = useCallback(async (rawText, fileName) => {
     try {
-      // Process Garmin/Fitbit CSV format
-      const processed = data.map(row => ({
-        id: generateId(),
-        date: row.Date || row.date || row.timestamp || new Date().toISOString(),
-        type: row.Type || (row['Heart Rate'] ? 'hrv' : row.Steps ? 'steps' : 'activity'),
-        value: parseFloat(row.Value || row['Heart Rate'] || row.Steps || row.Calories || 0),
-        source: 'import',
-        raw: row
-      }));
+      const processed = [];
+      const lines = rawText.split('\n').filter(l => l.trim());
       
-      for (const entry of processed) {
-        await storage.put('wearableData', entry);
+      // Detect file type from filename or content
+      const isWeightFile = fileName?.toLowerCase().includes('weight') || lines[0]?.includes('Weight,Change,BMI');
+      const isSleepFile = fileName?.toLowerCase().includes('sleep') || lines[0]?.includes('Sleep Score');
+      const isActivityFile = fileName?.toLowerCase().includes('activities') || lines[0]?.includes('Activity Type,Date');
+      const isBloodPressureFile = fileName?.toLowerCase().includes('blood') || lines[0]?.includes('Reading,Heart Rate,Category');
+      
+      if (isWeightFile) {
+        // Garmin Weight CSV - dates on separate rows
+        let currentDate = '';
+        for (let i = 1; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (line.match(/^"\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i)) {
+            currentDate = line.replace(/"/g, '').trim();
+          } else if (line && currentDate) {
+            const parts = line.split(',');
+            if (parts[1] && parts[1].includes('lbs')) {
+              const weight = parseFloat(parts[1].replace(/[^\d.]/g, ''));
+              const bodyFat = parts[4] ? parseFloat(parts[4].replace(/[^\d.]/g, '')) : null;
+              const dateStr = `${currentDate} ${parts[0]}`;
+              
+              // Add to measurements
+              const measurement = {
+                id: generateId(),
+                date: new Date(dateStr).toISOString(),
+                weight: weight,
+                bodyFat: bodyFat,
+                source: 'garmin'
+              };
+              await storage.put('measurements', measurement);
+              setMeasurements(prev => [...prev, measurement]);
+              processed.push(measurement);
+            }
+          }
+        }
+      } else if (isSleepFile) {
+        // Garmin Sleep CSV - standard format
+        const headers = lines[0].split(',');
+        for (let i = 1; i < lines.length; i++) {
+          const values = lines[i].split(',');
+          const date = values[0];
+          if (!date || date === '--') continue;
+          
+          const score = values[1] !== '--' ? parseInt(values[1]) : null;
+          const restingHR = values[2] !== '--' ? parseInt(values[2]) : null;
+          const bodyBattery = values[3] !== '--' ? parseInt(values[3]) : null;
+          const hrvStatus = values[7] !== '--' ? parseInt(values[7]) : null;
+          const quality = values[8];
+          const duration = values[9];
+          
+          if (score || restingHR) {
+            processed.push({
+              id: generateId(),
+              date: new Date(date).toISOString(),
+              type: 'sleep',
+              sleepScore: score,
+              restingHR: restingHR,
+              bodyBattery: bodyBattery,
+              hrvStatus: hrvStatus,
+              quality: quality,
+              duration: duration,
+              source: 'garmin'
+            });
+          }
+        }
+        for (const entry of processed) {
+          await storage.put('wearableData', entry);
+        }
+        setWearableData(prev => [...prev, ...processed]);
+      } else if (isActivityFile) {
+        // Garmin Activities CSV - standard format
+        const headers = lines[0].split(',');
+        for (let i = 1; i < lines.length; i++) {
+          const values = lines[i].split(',');
+          const activityType = values[0];
+          const date = values[1];
+          const title = values[3]?.replace(/"/g, '');
+          const calories = parseInt(values[5]?.replace(/"/g, '')) || 0;
+          const duration = values[6]?.replace(/"/g, '');
+          const avgHR = values[7] !== '"--"' ? parseInt(values[7]?.replace(/"/g, '')) : null;
+          const maxHR = values[8] !== '"--"' ? parseInt(values[8]?.replace(/"/g, '')) : null;
+          const totalReps = parseInt(values[30]?.replace(/"/g, '')) || 0;
+          const totalSets = parseInt(values[31]?.replace(/"/g, '')) || 0;
+          
+          processed.push({
+            id: generateId(),
+            date: new Date(date).toISOString(),
+            type: 'activity',
+            activityType: activityType,
+            title: title,
+            calories: calories,
+            duration: duration,
+            avgHR: avgHR,
+            maxHR: maxHR,
+            totalReps: totalReps,
+            totalSets: totalSets,
+            source: 'garmin'
+          });
+        }
+        for (const entry of processed) {
+          await storage.put('wearableData', entry);
+        }
+        setWearableData(prev => [...prev, ...processed]);
+      } else if (isBloodPressureFile) {
+        // Garmin Blood Pressure CSV - dates on separate rows
+        let currentDate = '';
+        for (let i = 1; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (line.match(/^"\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i)) {
+            currentDate = line.replace(/"/g, '').trim();
+          } else if (line && currentDate) {
+            const parts = line.split(',');
+            if (parts[1] && parts[1].includes('Sys')) {
+              const reading = parts[1];
+              const sysMatch = reading.match(/(\d+)\s*Sys/);
+              const diaMatch = reading.match(/(\d+)\s*Dia/);
+              const systolic = sysMatch ? parseInt(sysMatch[1]) : null;
+              const diastolic = diaMatch ? parseInt(diaMatch[1]) : null;
+              const hr = parts[2] ? parseInt(parts[2].replace(/[^\d]/g, '')) : null;
+              const category = parts[3];
+              const dateStr = `${currentDate} ${parts[0]}`;
+              
+              processed.push({
+                id: generateId(),
+                date: new Date(dateStr).toISOString(),
+                type: 'bloodPressure',
+                systolic: systolic,
+                diastolic: diastolic,
+                heartRate: hr,
+                category: category,
+                source: 'garmin'
+              });
+            }
+          }
+        }
+        for (const entry of processed) {
+          await storage.put('wearableData', entry);
+        }
+        setWearableData(prev => [...prev, ...processed]);
       }
       
-      setWearableData(prev => [...prev, ...processed]);
       showToast(`Imported ${processed.length} records!`);
     } catch (err) {
       console.error('Wearable import error:', err);
       showToast('Error importing wearable data');
     }
-  }, [showToast]);
+  }, [showToast, setMeasurements]);
   
   const tabs = [
     { id: 'dashboard', name: 'Home', icon: Icons.Fire },
