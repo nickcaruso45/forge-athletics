@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="fireGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#ff3b30"/>
+      <stop offset="50%" style="stop-color:#ff6b35"/>
+      <stop offset="100%" style="stop-color:#ffa500"/>
+    </linearGradient>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="512" height="512" rx="100" fill="#0a0a0a"/>
+  
+  <!-- Anvil/Forge Base -->
+  <path d="M100 380 L412 380 L380 420 L132 420 Z" fill="#2a2a2a"/>
+  <path d="M132 340 L380 340 L380 380 L132 380 Z" fill="#3a3a3a"/>
+  
+  <!-- Flame -->
+  <path d="M256 80 
+           C256 80 320 140 320 200 
+           C320 230 300 260 280 280
+           C300 260 320 290 320 320
+           C320 380 290 400 256 400
+           C222 400 192 380 192 320
+           C192 290 212 260 232 280
+           C212 260 192 230 192 200
+           C192 140 256 80 256 80 Z" 
+        fill="url(#fireGrad)"/>
+  
+  <!-- Inner flame highlight -->
+  <path d="M256 140
+           C256 140 290 180 290 220
+           C290 250 270 270 256 290
+           C242 270 222 250 222 220
+           C222 180 256 140 256 140 Z"
+        fill="#ffcc00" opacity="0.8"/>
+  
+  <!-- Dumbbell -->
+  <g transform="translate(256, 300) rotate(-15)">
+    <!-- Left weight -->
+    <rect x="-120" y="-30" width="35" height="60" rx="4" fill="url(#fireGrad)"/>
+    <rect x="-100" y="-20" width="15" height="40" rx="2" fill="#ff6b35"/>
+    
+    <!-- Bar -->
+    <rect x="-85" y="-8" width="170" height="16" rx="3" fill="#666"/>
+    <rect x="-85" y="-4" width="170" height="8" rx="2" fill="#888"/>
+    
+    <!-- Right weight -->
+    <rect x="85" y="-30" width="35" height="60" rx="4" fill="url(#fireGrad)"/>
+    <rect x="85" y="-20" width="15" height="40" rx="2" fill="#ff6b35"/>
+  </g>
+  
+  <!-- Sparks -->
+  <circle cx="180" cy="180" r="4" fill="#ffcc00"/>
+  <circle cx="340" cy="160" r="3" fill="#ffa500"/>
+  <circle cx="200" cy="130" r="2" fill="#ff6b35"/>
+  <circle cx="310" cy="190" r="3" fill="#ffcc00"/>
+</svg>
